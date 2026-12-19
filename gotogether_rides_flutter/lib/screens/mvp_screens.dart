@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -581,11 +582,33 @@ class _ActiveRideAndPassScreenState extends ConsumerState<ActiveRideAndPassScree
   bool busy = false;
   DateTime? passExpiry;
   int patternVersion = 0;
+  int qrSeconds = 30;
+  int qrElapsedSeconds = 0;
+  Timer? qrTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    qrTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {
+        qrElapsedSeconds++;
+        final remainder = qrElapsedSeconds % 30;
+        qrSeconds = remainder == 0 ? 0 : 30 - remainder;
+        if (remainder == 0) patternVersion++;
+      });
+    });
+  }
+  bool captainUnlocked = false;
+  bool streakUnlocked = false;
+  final Map<String, int> campusRidesAdded = {};
+  String selectedCampus = 'CBIT Hyderabad';
   int? streamRideId;
   Stream<LocationUpdate>? locations;
 
   @override
   void dispose() {
+    qrTimer?.cancel();
     profile.dispose();
     super.dispose();
   }
@@ -694,8 +717,17 @@ class _ActiveRideAndPassScreenState extends ConsumerState<ActiveRideAndPassScree
           size: 160,
         )),
         const SizedBox(height: 8),
+        Text('Refreshes in ' + qrSeconds.toString() + 's', textAlign: TextAlign.center,
+          style: const TextStyle(color: teal, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        const Center(child: _Pill('Location Range: Within 50m (12m) · Sample', Icons.location_on_outlined)),
+        const SizedBox(height: 8),
         OutlinedButton.icon(
-          onPressed: () => setState(() => patternVersion++),
+          onPressed: () => setState(() {
+            patternVersion++;
+            qrElapsedSeconds = 0;
+            qrSeconds = 30;
+          }),
           icon: const Icon(Icons.refresh),
           label: const Text('Refresh QR Pattern'),
         ),
@@ -712,6 +744,23 @@ class _ActiveRideAndPassScreenState extends ConsumerState<ActiveRideAndPassScree
         ],
         if (demo != null) const Text('Sample trip payments are disabled.'),
       ]),
+      _MilestoneCards(
+        captainUnlocked: captainUnlocked,
+        streakUnlocked: streakUnlocked,
+        campusRidesAdded: campusRidesAdded,
+        selectedCampus: selectedCampus,
+        onCampusChanged: (campus) => setState(() => selectedCampus = campus),
+        onCaptainRide: () => setState(() {
+          captainUnlocked = true;
+          campusRidesAdded.update(selectedCampus, (count) => count + 1, ifAbsent: () => 1);
+          passExpiry = DateTime.now().add(const Duration(days: 30));
+        }),
+        onStreakRide: () => setState(() {
+          streakUnlocked = true;
+          campusRidesAdded.update(selectedCampus, (count) => count + 1, ifAbsent: () => 1);
+          passExpiry = DateTime.now().add(const Duration(days: 30));
+        }),
+      ),
       _Panel('Trust & Commuter Pass', Icons.card_membership, children: [
         TextField(controller: profile, keyboardType: TextInputType.number,
           decoration: const InputDecoration(labelText: 'Profile ID', prefixIcon: Icon(Icons.person_outline))),
@@ -968,3 +1017,135 @@ class _LiveGpsStatusState extends State<_LiveGpsStatus> with SingleTickerProvide
   }
 }
 
+
+
+class _MilestoneCards extends StatelessWidget {
+  final bool captainUnlocked;
+  final bool streakUnlocked;
+  final Map<String, int> campusRidesAdded;
+  final String selectedCampus;
+  final ValueChanged<String> onCampusChanged;
+  final VoidCallback onCaptainRide;
+  final VoidCallback onStreakRide;
+
+  const _MilestoneCards({
+    required this.captainUnlocked,
+    required this.streakUnlocked,
+    required this.campusRidesAdded,
+    required this.selectedCampus,
+    required this.onCampusChanged,
+    required this.onCaptainRide,
+    required this.onStreakRide,
+  });
+
+  static const campuses = [
+    'CBIT Hyderabad', 'VNR VJIET', 'IIIT Hyderabad', 'JNTUH Hyderabad',
+  ];
+  static const rideCounts = [1420, 1285, 1110, 980];
+  static const captains = [14, 11, 9, 8];
+  static const emissions = ['2.1t', '1.9t', '1.6t', '1.4t'];
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = List<int>.generate(campuses.length, (i) => i)
+      ..sort((a, b) {
+        final countA = rideCounts[a] + (campusRidesAdded[campuses[a]] ?? 0);
+        final countB = rideCounts[b] + (campusRidesAdded[campuses[b]] ?? 0);
+        return countB.compareTo(countA);
+      });
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _Panel('100-Ride Zone Captain', Icons.emoji_events_outlined, children: [
+        Text(captainUnlocked
+          ? 'Zone Captain • Secunderabad–HITEC Zone 🏆'
+          : 'Zone Captain Progress: 99 / 100 Rides (Secunderabad–HITEC Zone)',
+          style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 12),
+        LinearProgressIndicator(value: captainUnlocked ? 1 : .99, minHeight: 8,
+          borderRadius: BorderRadius.circular(8)),
+        const SizedBox(height: 12),
+        if (captainUnlocked)
+          const _Pill('₹0 platform fee active', Icons.check_circle_outline)
+        else
+          FilledButton.icon(onPressed: onCaptainRide, icon: const Icon(Icons.add),
+            label: const Text('+1 Complete Ride (Unlock 100/100)')),
+      ]),
+      _Panel('30 × 20 Monthly Commuter Streak', Icons.local_fire_department_outlined, children: [
+        Text(streakUnlocked
+          ? '20 / 20 Streak Unlocked • Free 30-Day Pass Active ✓'
+          : '30 × 20 Monthly Streak: 19 / 20 Rides in 30 Days',
+          style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        const Text('Complete 20 rides in 30 days to unlock ₹0 convenience fee for next month'),
+        const SizedBox(height: 12),
+        LinearProgressIndicator(value: streakUnlocked ? 1 : .95, minHeight: 8,
+          borderRadius: BorderRadius.circular(8)),
+        const SizedBox(height: 12),
+        if (!streakUnlocked)
+          FilledButton.icon(onPressed: onStreakRide, icon: const Icon(Icons.add),
+            label: const Text('+1 Complete Ride')),
+      ]),
+      _Panel('Inter-College Commute Leaderboard', Icons.leaderboard_outlined, children: [
+        DropdownButtonFormField<String>(
+          value: selectedCampus,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Your campus'),
+          items: [for (final campus in campuses) DropdownMenuItem(value: campus, child: Text(campus))],
+          onChanged: (value) { if (value != null) onCampusChanged(value); },
+        ),
+        const SizedBox(height: 12),
+        for (int rank = 0; rank < rows.length; rank++)
+          _CampusRankTile(
+            rank: rank + 1,
+            campus: campuses[rows[rank]],
+            rides: rideCounts[rows[rank]] + (campusRidesAdded[campuses[rows[rank]]] ?? 0),
+            captains: captains[rows[rank]],
+            emissions: emissions[rows[rank]],
+            selected: campuses[rows[rank]] == selectedCampus,
+          ),
+      ]),
+      const Padding(
+        padding: EdgeInsets.only(top: 12),
+        child: Text('Milestones and rankings are a local demo.',
+          style: TextStyle(color: teal, fontSize: 12)),
+      ),
+    ]);
+  }
+}
+
+class _CampusRankTile extends StatelessWidget {
+  final int rank;
+  final String campus;
+  final int rides;
+  final int captains;
+  final String emissions;
+  final bool selected;
+  const _CampusRankTile({
+    required this.rank, required this.campus, required this.rides,
+    required this.captains, required this.emissions, required this.selected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final count = rides.toString().replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'), (match) => ',');
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: selected ? const Color(0xffdcefe5) : const Color(0xfff4f7f5),
+        borderRadius: BorderRadius.circular(16),
+        border: selected ? Border.all(color: teal) : null,
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('#' + rank.toString() + ' ' + campus,
+          style: const TextStyle(fontWeight: FontWeight.w800)),
+        if (selected) ...[
+          const SizedBox(height: 6),
+          const _Pill('Your Campus', Icons.school_outlined),
+        ],
+        const SizedBox(height: 4),
+        Text(count + ' Rides • ' + captains.toString() + ' Zone Captains • ' + emissions + ' CO₂ Saved'),
+      ]),
+    );
+  }
+}

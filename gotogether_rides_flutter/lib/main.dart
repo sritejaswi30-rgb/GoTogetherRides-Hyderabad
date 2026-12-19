@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gotogether_rides_client/gotogether_rides_client.dart';
@@ -148,18 +149,39 @@ class _CommuterEntryScreenState extends State<CommuterEntryScreen> {
   final employeeId = TextEditingController();
   final phoneCtrl = TextEditingController();
   String selectedGender = 'Other';
-  final vehicleNumber = TextEditingController();
+  Timer? peerTimer;
+  int peerSeconds = 30;
+  int peerTicks = 0;
+  int connectedPeers = 2;
   _CommuterRole role = _CommuterRole.passenger;
   _EntryPath path = _EntryPath.institution;
   String organization = organizations.first;
-  String vehicle = 'Car';
+
+  void selectPath(_EntryPath nextPath) {
+    peerTimer?.cancel();
+    setState(() {
+      path = nextPath;
+      peerSeconds = 30;
+      peerTicks = 0;
+    });
+    if (nextPath == _EntryPath.peers) {
+      peerTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        setState(() {
+          peerTicks++;
+          final remainder = peerTicks % 30;
+          peerSeconds = remainder == 0 ? 0 : 30 - remainder;
+        });
+      });
+    }
+  }
 
   @override
   void dispose() {
     email.dispose();
     employeeId.dispose();
     phoneCtrl.dispose();
-    vehicleNumber.dispose();
+    peerTimer?.cancel();
     super.dispose();
   }
 
@@ -208,10 +230,10 @@ class _CommuterEntryScreenState extends State<CommuterEntryScreen> {
               Wrap(spacing: 8, runSpacing: 8, children: [
                 ChoiceChip(label: const Text('Campus / Office Email'),
                   selected: path == _EntryPath.institution,
-                  onSelected: (_) => setState(() => path = _EntryPath.institution)),
+                  onSelected: (_) => selectPath(_EntryPath.institution)),
                 ChoiceChip(label: const Text('3-Peer QR Circle'),
                   selected: path == _EntryPath.peers,
-                  onSelected: (_) => setState(() => path = _EntryPath.peers)),
+                  onSelected: (_) => selectPath(_EntryPath.peers)),
               ]),
               const SizedBox(height: 16),
               if (path == _EntryPath.institution) ...[
@@ -227,14 +249,6 @@ class _CommuterEntryScreenState extends State<CommuterEntryScreen> {
                   decoration: const InputDecoration(labelText: 'Roll / Employee ID'),
                   validator: (value) => (value ?? '').trim().isEmpty ? 'Enter your roll or employee ID' : null,
                 ),
-                const SizedBox(height: 12),
-                Center(child: ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: employeeId,
-                  builder: (context, value, child) => DynamicQrWidget(
-                    data: 'GTR-HYD-' + organization + '-' + value.text.trim(),
-                    size: 132,
-                  ),
-                )),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: email, keyboardType: TextInputType.emailAddress,
@@ -260,27 +274,6 @@ class _CommuterEntryScreenState extends State<CommuterEntryScreen> {
                     DropdownMenuItem(value: gender, child: Text(gender))],
                   onChanged: (value) { if (value != null) setState(() => selectedGender = value); },
                 ),
-                if (role == _CommuterRole.driver) ...[
-                  const SizedBox(height: 16),
-                  Text('Vehicle type', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: 8),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'Car', label: Text('Car'), icon: Icon(Icons.directions_car)),
-                      ButtonSegment(value: 'Bike', label: Text('Bike'), icon: Icon(Icons.two_wheeler)),
-                    ],
-                    selected: {vehicle},
-                    onSelectionChanged: (value) => setState(() => vehicle = value.first),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: vehicleNumber,
-                    textCapitalization: TextCapitalization.characters,
-                    decoration: const InputDecoration(labelText: 'Vehicle Number', hintText: 'TS 09 ...'),
-                    validator: (value) => role == _CommuterRole.driver && path == _EntryPath.institution &&
-                      (value ?? '').trim().isEmpty ? 'Enter your vehicle number' : null,
-                  ),
-                ],
                 const SizedBox(height: 18),
                 FilledButton.icon(
                   onPressed: () {
@@ -290,15 +283,32 @@ class _CommuterEntryScreenState extends State<CommuterEntryScreen> {
                   label: const Text('Enter GoTogetherRides'),
                 ),
               ] else ...[
-                const Icon(Icons.qr_code_2, size: 72, color: teal),
+                Center(child: DynamicQrWidget(data: 'GTR-HYD-Invite', size: 144)),
                 const SizedBox(height: 8),
-                const Text('No college or office email? Get vouched by 3 active community peers via QR scan.'),
+                Text('Refreshes in ' + peerSeconds.toString() + 's',
+                  textAlign: TextAlign.center, style: const TextStyle(color: teal, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
-                const Text('Peer QR onboarding is unavailable in this build.'),
+                const Center(child: Chip(
+                  avatar: Icon(Icons.location_on_outlined, color: teal),
+                  label: Text('Location Range: Within 50m (12m) · Sample'),
+                )),
                 const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: () => setState(() => path = _EntryPath.institution),
-                  child: const Text('Use campus / office email'),
+                const Text('No college or office email? Get vouched by 3 active community peers via QR scan.'),
+                const SizedBox(height: 12),
+                Text('$connectedPeers/3 Peers Connected', style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                LinearProgressIndicator(value: connectedPeers / 3, minHeight: 8),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: connectedPeers < 3 ? () => setState(() => connectedPeers++) : null,
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('Simulate Peer QR Scan (+1)'),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: connectedPeers == 3 ? () => widget.onEnter(role == _CommuterRole.passenger ? 0 : 1) : null,
+                  icon: const Icon(Icons.arrow_forward),
+                  label: const Text('Enter GoTogetherRides'),
                 ),
               ],
             ])),
