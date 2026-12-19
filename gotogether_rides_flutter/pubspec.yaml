@@ -1,0 +1,14 @@
+name: gotogether_rides_flutter
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^2.6.1
+  google_maps_flutter: ^2.9.0
+  geolocator: ^13.0.1
+  serverpod_flutter: 4.2.0
+  gotogether_rides_client:
+    path: ../gotogether_rides_client
+flutter:
+  uses-material-design: true

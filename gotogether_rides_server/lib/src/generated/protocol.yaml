@@ -1,0 +1,13 @@
+mvp:
+  - upsertProfile:
+  - setCorporateBadge:
+  - requestBooking:
+  - respondBooking:
+  - startRideWithOtp:
+  - createRazorpaySplitPayload:
+  - buyMonthlyCommuterPass:
+  - trackRide:
+  - pushLocation:
+ride:
+  - createRideOffer:
+  - searchMatchingRides:

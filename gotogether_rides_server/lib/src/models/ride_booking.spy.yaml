@@ -1,0 +1,15 @@
+class: RideBooking
+table: ride_bookings
+fields:
+  rideOfferId: int, relation(parent=ride_offers)
+  passengerId: int, relation(parent=user_profiles)
+  pickupLat: double
+  pickupLng: double
+  dropLat: double
+  dropLng: double
+  seatsBooked: int, default=1
+  baseFare: double
+  convenienceFee: double
+  paymentStatus: String, default='pending'
+  bookingStatus: String, default='requested'
+  startOtp: String

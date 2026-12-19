@@ -1,0 +1,11 @@
+.dart_tool/
+build/
+.flutter-plugins*
+.packages
+.idea/
+*.log
+.env
+.env.*
+**/config/passwords.yaml
+work/
+outputs/

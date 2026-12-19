@@ -1,0 +1,8 @@
+class: LocationUpdate
+fields:
+  rideId: int
+  driverId: int
+  lat: double
+  lng: double
+  heading: double
+  timestamp: DateTime

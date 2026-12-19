@@ -1,0 +1,16 @@
+class: RideOffer
+table: ride_offers
+fields:
+  driverId: int, relation(parent=user_profiles)
+  originName: String
+  originLat: double
+  originLng: double
+  destName: String
+  destLat: double
+  destLng: double
+  encodedPolyline: String
+  departureTime: DateTime
+  availableSeats: int
+  pricePerSeat: double
+  womenOnly: bool, default=false
+  status: String, default='scheduled'

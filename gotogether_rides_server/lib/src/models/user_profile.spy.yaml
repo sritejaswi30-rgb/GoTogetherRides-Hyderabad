@@ -1,0 +1,16 @@
+class: UserProfile
+table: user_profiles
+fields:
+  userInfoId: int, relation(parent=serverpod_user_info)
+  phone: String
+  corporateEmail: String?
+  isCorporateVerified: bool, default=false
+  dlNumber: String?
+  rcNumber: String?
+  isKycVerified: bool, default=false
+  gender: String
+  vehicleType: String?
+  vehicleModel: String?
+  seatCapacity: int, default=1
+  hasCommuterPass: bool, default=false
+  passExpiry: DateTime?
